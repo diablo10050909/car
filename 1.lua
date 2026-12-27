@@ -1,5 +1,5 @@
 --==============================================================
--- Can You Pass A Driving Test? Helper (Money / Car)
+-- Can You Pass A Driving Test? Helper (Money / Car) - 최종본
 -- PlaceId: 91652462379782
 -- 실행: Roblox 실행기(executor)에서 전체 붙여넣기 후 Execute
 --
@@ -11,11 +11,20 @@
 --   4) 차량     : 맵/ReplicatedStorage 차량 모델 스캔 후 내 앞에 소환
 --==============================================================
 
+local function main()
+
 local Players           = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace         = game:GetService("Workspace")
 local UserInputService  = game:GetService("UserInputService")
 local LP                = Players.LocalPlayer
+
+--==================== 실행기 호환성 ====================
+local unpackSafe = (type(table.unpack) == "function") and table.unpack or unpack
+local newcclosureSafe = (type(newcclosure) == "function") and newcclosure
+    or function(f) return f end
+local setreadonlySafe = (type(setreadonly) == "function") and setreadonly
+    or function() return end
 
 pcall(function()
     if game.PlaceId ~= 91652462379782 then
@@ -117,20 +126,6 @@ local function makeButton(text, parent, color3)
     return b
 end
 
-local function makeLabel(text, parent, color3, sizeY)
-    local l = Instance.new("TextLabel")
-    l.Size = UDim2.new(1, -10, 0, sizeY or 18)
-    l.BackgroundTransparency = 1
-    l.Text = text
-    l.TextColor3 = color3 or Color3.fromRGB(180, 186, 200)
-    l.Font = Enum.Font.Gotham
-    l.TextSize = 13
-    l.TextWrapped = true
-    l.TextXAlignment = Enum.TextXAlignment.Left
-    l.Parent = parent
-    return l
-end
-
 local function makeList(parent, yOffset)
     local sf = Instance.new("ScrollingFrame")
     sf.Size = UDim2.new(1, -12, 1, -(yOffset or 8))
@@ -228,21 +223,19 @@ local carTitle
 local captured, capturedOrder = {}, {}
 local recordEnabled = true
 local promptEnabled = false
-local spawnEnabled = false
 local spawnedCars = {}
-
-local AUTO_LIST_LABEL_DEFS = nil -- unused placeholder
 
 --==================== 반복 횟수 ====================
 repeatCountBox = Instance.new("TextBox")
-repeatCountBox.Size = UDim2.new(0, 90, 0, 28)
+repeatCountBox.Size = UDim2.new(1, -10, 0, 28)
 repeatCountBox.BackgroundColor3 = Color3.fromRGB(36, 40, 56)
 repeatCountBox.TextColor3 = Color3.fromRGB(240, 240, 245)
 repeatCountBox.Font = Enum.Font.GothamMedium
 repeatCountBox.TextSize = 13
 repeatCountBox.Text = "20"
-repeatCountBox.PlaceholderText = "20"
+repeatCountBox.PlaceholderText = "반복 횟수 (기본 20)"
 repeatCountBox.ClearTextOnFocus = false
+repeatCountBox.LayoutOrder = 1
 repeatCountBox.Parent = pageAuto
 corner(repeatCountBox, 6)
 
@@ -254,6 +247,26 @@ local function repeatCount()
 end
 
 --==================== 리모트 기록/재호출 ====================
+local function fireCaptured(e, n)
+    task.spawn(function()
+        local okCount = 0
+        for i = 1, n do
+            if e.remote and e.remote.Parent then
+                local ok = pcall(function()
+                    e.remote:FireServer(unpackSafe(e.args))
+                end)
+                if ok then okCount += 1 end
+            end
+            task.wait(0.05)
+        end
+        if statusLabel then
+            statusLabel.Text = string.format(
+                "%s x%d 발사 -> 성공 %d/%d", e.name, n, okCount, n
+            )
+        end
+    end)
+end
+
 local function rebuildCaptured()
     for _, c in ipairs(pageRecord:GetChildren()) do
         if c:IsA("TextButton") then c:Destroy() end
@@ -266,24 +279,7 @@ local function rebuildCaptured()
         )
         btn.TextXAlignment = Enum.TextXAlignment.Left
         btn.MouseButton1Click:Connect(function()
-            local n = repeatCount()
-            task.spawn(function()
-                local okCount = 0
-                for i = 1, n do
-                    if e.remote and e.remote.Parent then
-                        local ok = pcall(function()
-                            e.remote:FireServer(table.unpack(e.args))
-                        end)
-                        if ok then okCount += 1 end
-                    end
-                    task.wait(0.05)
-                end
-                if statusLabel then
-                    statusLabel.Text = string.format(
-                        "%s x%d 발사 -> 성공 %d/%d", e.name, n, okCount, n
-                    )
-                end
-            end)
+            fireCaptured(e, repeatCount())
         end)
     end
     if capturedTitle then
@@ -486,9 +482,7 @@ local function rebuildCars()
     end
 end
 
-refreshCarsBtn.MouseButton1Click:Connect(function()
-    rebuildCars()
-end)
+refreshCarsBtn.MouseButton1Click:Connect(rebuildCars)
 
 clearCarsBtn.MouseButton1Click:Connect(function()
     for _, m in ipairs(spawnedCars) do
@@ -508,6 +502,7 @@ statsLabel.TextSize = 12
 statsLabel.TextWrapped = true
 statsLabel.TextXAlignment = Enum.TextXAlignment.Left
 statsLabel.Text = "leaderstats: ..."
+statsLabel.LayoutOrder = 2
 statsLabel.Parent = pageAuto
 corner(statsLabel, 6)
 
@@ -524,8 +519,8 @@ local function getStatsText()
     return table.concat(parts, "   |   ")
 end
 
-local recordBtn
-recordBtn = makeButton("리모트 기록: ON", pageAuto, Color3.fromRGB(42, 62, 48))
+local recordBtn = makeButton("리모트 기록: ON", pageAuto, Color3.fromRGB(42, 62, 48))
+recordBtn.LayoutOrder = 3
 recordBtn.MouseButton1Click:Connect(function()
     recordEnabled = not recordEnabled
     recordBtn.Text = "리모트 기록: " .. (recordEnabled and "ON" or "OFF")
@@ -535,33 +530,18 @@ end)
 
 local lastReplayBtn = makeButton("마지막 기록 리모트 반복 호출", pageAuto,
     Color3.fromRGB(70, 90, 150))
+lastReplayBtn.LayoutOrder = 4
 lastReplayBtn.MouseButton1Click:Connect(function()
     if #capturedOrder == 0 then
         statusLabel.Text = "기록된 리모트 없음. 먼저 직업 완료/구매 등을 하고 다시 시도"
         return
     end
-    local e = capturedOrder[#capturedOrder]
-    local n = repeatCount()
-    task.spawn(function()
-        local okCount = 0
-        for i = 1, n do
-            if e.remote and e.remote.Parent then
-                local ok = pcall(function()
-                    e.remote:FireServer(table.unpack(e.args))
-                end)
-                if ok then okCount += 1 end
-            end
-            task.wait(0.05)
-        end
-        statusLabel.Text = string.format(
-            "%s x%d 발사 -> 성공 %d/%d", e.name, n, okCount, n
-        )
-    end)
+    fireCaptured(capturedOrder[#capturedOrder], repeatCount())
 end)
 
-local promptBtn
-promptBtn = makeButton("ProximityPrompt 자동클릭: OFF", pageAuto,
+local promptBtn = makeButton("ProximityPrompt 자동클릭: OFF", pageAuto,
     Color3.fromRGB(60, 60, 80))
+promptBtn.LayoutOrder = 5
 promptBtn.MouseButton1Click:Connect(function()
     promptEnabled = not promptEnabled
     promptBtn.Text = "ProximityPrompt 자동클릭: "
@@ -572,6 +552,7 @@ end)
 
 local fireAllBtn = makeButton("모든 리모트 0인자 발사 (위험)", pageAuto,
     Color3.fromRGB(90, 60, 50))
+fireAllBtn.LayoutOrder = 6
 fireAllBtn.MouseButton1Click:Connect(function()
     local list = collectRemotes()
     local n = repeatCount()
@@ -600,7 +581,7 @@ fireAllBtn.MouseButton1Click:Connect(function()
 end)
 
 statusLabel = Instance.new("TextLabel")
-statusLabel.Size = UDim2.new(1, -10, 0, 70)
+statusLabel.Size = UDim2.new(1, -10, 0, 80)
 statusLabel.BackgroundColor3 = Color3.fromRGB(28, 30, 40)
 statusLabel.TextColor3 = Color3.fromRGB(200, 206, 220)
 statusLabel.Font = Enum.Font.Gotham
@@ -609,6 +590,7 @@ statusLabel.TextWrapped = true
 statusLabel.TextXAlignment = Enum.TextXAlignment.Left
 statusLabel.TextYAlignment = Enum.TextYAlignment.Top
 statusLabel.Text = "준비 완료."
+statusLabel.LayoutOrder = 7
 statusLabel.Parent = pageAuto
 corner(statusLabel, 6)
 
@@ -653,30 +635,33 @@ task.spawn(function()
     end
 end)
 
---==================== 리모트 후킹 ====================
+--==================== 리모트 후킹 (호환 안전 버전) ====================
 local hookOk = false
 do
-    local mtOk, mt = pcall(getrawmetatable, game)
-    if mtOk and mt and type(getnamecallmethod) == "function" then
-        local oldNamecall = mt.__namecall
-        local wrap = (type(newcclosure) == "function") and newcclosure
-            or function(f) return f end
-        pcall(setreadonly, mt, false)
-        mt.__namecall = wrap(function(self, ...)
-            local method
-            pcall(function() method = getnamecallmethod() end)
-            if method == "FireServer" then
-                pcall(function()
-                    if self and self.IsA
-                    and (self:IsA("RemoteEvent") or self.ClassName == "UnreliableRemoteEvent") then
-                        recordFire(self, { ... })
+    if type(getrawmetatable) == "function"
+    and type(getnamecallmethod) == "function" then
+        local okMt, mt = pcall(getrawmetatable, game)
+        if okMt and mt and mt.__namecall then
+            local oldNamecall = mt.__namecall
+            pcall(setreadonlySafe, mt, false)
+            local okSet = pcall(function()
+                mt.__namecall = newcclosureSafe(function(self, ...)
+                    local method = nil
+                    pcall(function() method = getnamecallmethod() end)
+                    if method == "FireServer" and type(self) == "Instance" then
+                        pcall(function()
+                            if self:IsA("RemoteEvent")
+                            or self.ClassName == "UnreliableRemoteEvent" then
+                                recordFire(self, { ... })
+                            end
+                        end)
                     end
+                    return oldNamecall(self, ...)
                 end)
-            end
-            return oldNamecall(self, ...)
-        end)
-        pcall(setreadonly, mt, true)
-        hookOk = true
+            end)
+            pcall(setreadonlySafe, mt, true)
+            hookOk = okSet or false
+        end
     end
 end
 
@@ -693,12 +678,19 @@ task.spawn(function()
     end
 end)
 
-if statusLabel then
-    statusLabel.Text = ("후킹 %s | 리모트 기록 ON\n"
-        .. "1) 게임에서 직업 하나 완료 -> '기록' 탭에 리모트 추가\n"
-        .. "2) 반복 횟수 설정 후 기록 리모트 클릭 -> 돈 반복 획득 시도\n"
-        .. "3) 막히면 ProximityPrompt 자동클릭으로 실제 완료 반복\n"
-        .. "4) 차량 탭에서 모델 클릭 -> 내 앞에 소환")
-        :format(hookOk and "OK" or "실패")
-    print("[DriveTestHelper] loaded. hook=" .. tostring(hookOk))
-end
+statusLabel.Text = ("후킹 %s | 리모트 기록 ON\n"
+    .. "1) 게임에서 직업 하나 완료 -> '기록' 탭에 리모트 추가\n"
+    .. "2) 반복 횟수 설정 후 기록 리모트 클릭 -> 돈 반복 획득 시도\n"
+    .. "3) 막히면 ProximityPrompt 자동클릭으로 실제 완료 반복\n"
+    .. "4) 차량 탭에서 모델 클릭 -> 내 앞에 소환")
+    :format(hookOk and "OK" or "실패(기록 탭 사용 불가, 전체 리모트 탭은 사용 가능)")
+
+print("[DriveTestHelper] loaded. hook=" .. tostring(hookOk))
+
+end -- main
+
+--==================== 전체 실행 + 오류 줄번호 추적 ====================
+xpcall(main, function(err)
+    warn("[DriveTestHelper] 오류 발생: " .. tostring(err))
+    warn(debug.traceback(err))
+end)
