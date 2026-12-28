@@ -1,16 +1,13 @@
 --==============================================================
--- Can You Pass A Driving Test? Helper (Money / Car) - 최종본 v3
+-- Can You Pass A Driving Test? Helper - 최종본 v4
 -- PlaceId: 91652462379782
 -- 실행: Roblox 실행기(executor)에서 전체 붙여넣기 후 Execute
 --
 -- 탭
---   1) 자동화   : ProximityPrompt 자동클릭, 리모트 반복 발사
---   2) 전체 리모트 : 게임 내 모든 RemoteEvent/RemoteFunction 목록 (클릭 -> 반복 발사)
+--   1) 자동화   : 잔액 표시(leaderstats/Attribute/폴더 자동 감지),
+--                 ProximityPrompt 자동클릭, 모든 리모트 0인자 발사
+--   2) 전체 리모트 : 게임 전체 리모트 목록 + 새로고침 (클릭 -> 반복 발사)
 --   3) 차량     : 맵/ReplicatedStorage 차량 모델 스캔 후 내 앞에 소환
---
--- ※ 이 실행기는 getrawmetatable/getnamecallmethod가 없어서
---   FireServer 자동 기록(후킹)은 지원되지 않습니다.
---   대신 '전체 리모트' 탭에서 직접 발사하는 방식을 사용하세요.
 --==============================================================
 
 local function main()
@@ -78,7 +75,7 @@ local titleLabel = Instance.new("TextLabel")
 titleLabel.Size = UDim2.new(1, -16, 1, 0)
 titleLabel.Position = UDim2.new(0, 10, 0, 0)
 titleLabel.BackgroundTransparency = 1
-titleLabel.Text = "Driving Test Helper (후킹 불가 모드)"
+titleLabel.Text = "Driving Test Helper v4"
 titleLabel.TextColor3 = Color3.fromRGB(240, 240, 245)
 titleLabel.Font = Enum.Font.GothamBold
 titleLabel.TextSize = 15
@@ -246,6 +243,44 @@ local function repeatCount()
     return math.floor(n)
 end
 
+--==================== 잔액 표시 (leaderstats / Attribute / 폴더 자동 감지) ====================
+local function getStatsText()
+    local parts = {}
+
+    local ls = LP:FindFirstChild("leaderstats")
+    if ls then
+        for _, v in ipairs(ls:GetChildren()) do
+            if v:IsA("ValueBase") then
+                table.insert(parts, v.Name .. ": " .. tostring(v.Value))
+            end
+        end
+    end
+
+    for k, v in pairs(LP:GetAttributes()) do
+        if type(v) == "number" then
+            table.insert(parts, "[Attr] " .. k .. ": " .. tostring(v))
+        end
+    end
+
+    if #parts == 0 then
+        for _, child in ipairs(LP:GetChildren()) do
+            if child:IsA("Folder") or child:IsA("Configuration") then
+                for _, v in ipairs(child:GetChildren()) do
+                    if v:IsA("ValueBase") then
+                        table.insert(parts,
+                            child.Name .. "." .. v.Name .. ": " .. tostring(v.Value))
+                    end
+                end
+            end
+        end
+    end
+
+    if #parts == 0 then
+        return "잔액 정보를 찾지 못함 (Attribute도 leaderstats도 없음)"
+    end
+    return table.concat(parts, "   |   ")
+end
+
 --==================== 리모트 발사 공용 ====================
 local function fireRemote(remote, args, n, label)
     task.spawn(function()
@@ -264,20 +299,22 @@ local function fireRemote(remote, args, n, label)
         end
         if statusLabel then
             statusLabel.Text = string.format(
-                "%s x%d 발사 -> 성공 %d/%d\nleaderstats를 확인해서 잔액이 늘었는지 보세요.",
+                "%s x%d 발사 -> 성공 %d/%d\n잔액이 늘었는지 위의 잔액 표시를 확인하세요.",
                 label or remote.Name, n, okCount, n
             )
         end
     end)
 end
 
---==================== 전체 리모트 목록 ====================
+--==================== 전체 리모트 목록 (게임 전체 스캔) ====================
 local function collectRemotes()
-    local out = {}
-    for _, root in ipairs({ ReplicatedStorage, Workspace }) do
-        for _, d in ipairs(root:GetDescendants()) do
-            if d:IsA("RemoteEvent") or d:IsA("RemoteFunction")
-            or d.ClassName == "UnreliableRemoteEvent" then
+    local out, seen = {}, {}
+    for _, d in ipairs(game:GetDescendants()) do
+        local cn = d.ClassName
+        if cn == "RemoteEvent" or cn == "RemoteFunction"
+        or cn == "UnreliableRemoteEvent" then
+            if not seen[d] then
+                seen[d] = true
                 table.insert(out, d)
             end
         end
@@ -285,7 +322,6 @@ local function collectRemotes()
     return out
 end
 
--- 돈 관련 가능성 높은 이름 키워드
 local moneyKeywords = {
     "cash", "money", "coin", "reward", "job", "complete", "finish",
     "pay", "payment", "claim", "deliver", "purchase", "buy", "earn", "payout"
@@ -301,11 +337,22 @@ local function isMoneyLikely(name)
     return false
 end
 
+local refreshRemotesBtn = Instance.new("TextButton")
+refreshRemotesBtn.Size = UDim2.new(0, 110, 0, 22)
+refreshRemotesBtn.Position = UDim2.new(1, -116, 0, 2)
+refreshRemotesBtn.BackgroundColor3 = Color3.fromRGB(40, 60, 90)
+refreshRemotesBtn.TextColor3 = Color3.fromRGB(238, 240, 245)
+refreshRemotesBtn.Font = Enum.Font.GothamMedium
+refreshRemotesBtn.TextSize = 12
+refreshRemotesBtn.Text = "새로고침"
+refreshRemotesBtn.Parent = pageAll
+corner(refreshRemotesBtn, 6)
+
 allTitle = Instance.new("TextLabel")
-allTitle.Size = UDim2.new(1, -12, 0, 22)
-allTitle.Position = UDim2.new(0, 6, 0, 4)
+allTitle.Size = UDim2.new(1, -126, 0, 22)
+allTitle.Position = UDim2.new(0, 6, 0, 2)
 allTitle.BackgroundTransparency = 1
-allTitle.Text = "리모트 목록 불러오는 중..."
+allTitle.Text = "리모트 목록 불러오는 중... (몇 초 걸릴 수 있음)"
 allTitle.TextColor3 = Color3.fromRGB(200, 206, 220)
 allTitle.Font = Enum.Font.Gotham
 allTitle.TextSize = 12
@@ -315,27 +362,36 @@ allTitle.Parent = pageAll
 local allList = makeList(pageAll, 30)
 
 local function rebuildAllRemotes()
-    for _, c in ipairs(allList:GetChildren()) do
-        if c:IsA("TextButton") then c:Destroy() end
-    end
-    local list = collectRemotes()
-    allTitle.Text = string.format(
-        "전체 리모트 %d개 — 초록=돈 관련 가능성 높음, 회색=기타 (클릭 시 반복 발사)",
-        #list
-    )
-    for _, remote in ipairs(list) do
-        local tag = remote:IsA("RemoteFunction") and "[RF] " or "[RE] "
-        local path = remote:GetFullName():gsub("^ReplicatedStorage%.", "")
-        local color = isMoneyLikely(remote.Name)
-            and Color3.fromRGB(40, 76, 52)
-            or Color3.fromRGB(46, 48, 72)
-        local btn = makeButton(tag .. remote.Name .. "  —  " .. path, allList, color)
-        btn.TextXAlignment = Enum.TextXAlignment.Left
-        btn.MouseButton1Click:Connect(function()
-            fireRemote(remote, {}, repeatCount())
-        end)
-    end
+    refreshRemotesBtn.Text = "스캔 중..."
+    task.spawn(function()
+        local list = collectRemotes()
+        for _, c in ipairs(allList:GetChildren()) do
+            if c:IsA("TextButton") then c:Destroy() end
+        end
+        allTitle.Text = string.format(
+            "전체 리모트 %d개 — 초록=돈 관련 가능성 높음 (클릭 시 반복 발사)",
+            #list
+        )
+        for _, remote in ipairs(list) do
+            local tag = remote:IsA("RemoteFunction") and "[RF] " or "[RE] "
+            local path = remote:GetFullName()
+            local color = isMoneyLikely(remote.Name)
+                and Color3.fromRGB(40, 76, 52)
+                or Color3.fromRGB(46, 48, 72)
+            local btn = makeButton(tag .. remote.Name .. "  —  " .. path, allList, color)
+            btn.TextXAlignment = Enum.TextXAlignment.Left
+            btn.MouseButton1Click:Connect(function()
+                fireRemote(remote, {}, repeatCount())
+            end)
+        end
+        refreshRemotesBtn.Text = "새로고침"
+        if statusLabel then
+            statusLabel.Text = string.format("리모트 스캔 완료: %d개 발견", #list)
+        end
+    end)
 end
+
+refreshRemotesBtn.MouseButton1Click:Connect(rebuildAllRemotes)
 
 --==================== 차량 스캔/소환 ====================
 local function findCarModels()
@@ -460,23 +516,10 @@ statsLabel.Font = Enum.Font.Gotham
 statsLabel.TextSize = 12
 statsLabel.TextWrapped = true
 statsLabel.TextXAlignment = Enum.TextXAlignment.Left
-statsLabel.Text = "leaderstats: ..."
+statsLabel.Text = "잔액: ..."
 statsLabel.LayoutOrder = 2
 statsLabel.Parent = pageAuto
 corner(statsLabel, 6)
-
-local function getStatsText()
-    local ls = LP:FindFirstChild("leaderstats")
-    if not ls then return "leaderstats 없음" end
-    local parts = {}
-    for _, v in ipairs(ls:GetChildren()) do
-        if v:IsA("ValueBase") then
-            table.insert(parts, v.Name .. ": " .. tostring(v.Value))
-        end
-    end
-    if #parts == 0 then return "leaderstats 비어 있음" end
-    return table.concat(parts, "   |   ")
-end
 
 local promptBtn = makeButton("ProximityPrompt 자동클릭: OFF", pageAuto,
     Color3.fromRGB(60, 60, 80))
@@ -522,7 +565,7 @@ fireAllBtn.MouseButton1Click:Connect(function()
         end
         if statusLabel then
             statusLabel.Text = string.format(
-                "전체 발사 완료: 성공 %d/%d\nleaderstats 확인 필수. Reset/Sell류가 포함되므로 차량이 사라질 수 있습니다.",
+                "전체 발사 완료: 성공 %d/%d\nReset/Sell류가 포함되므로 차량이 사라질 수 있습니다.",
                 okCount, tryCount
             )
         end
@@ -592,19 +635,19 @@ task.spawn(function()
     while gui.Parent do
         task.wait(1)
         pcall(function()
-            statsLabel.Text = "leaderstats: " .. getStatsText()
+            statsLabel.Text = "잔액: " .. getStatsText()
         end)
     end
 end)
 
-statusLabel.Text = ("후킹 불가 모드로 실행 (이 실행기는 FireServer 기록 미지원 — 정상)\n\n"
+statusLabel.Text = ("v4 실행 완료 (후킹 불가 모드 — 정상)\n\n"
     .. "돈 버리는 순서:\n"
-    .. "1) '전체 리모트' 탭에서 초록색 리모트(cash/reward/job 등)를 클릭 -> 반복 발사\n"
-    .. "2) leaderstats 잔액 변화 확인, 없으면 다음 후보 클릭\n"
-    .. "3) 0인자 발사가 무시되면 ProximityPrompt 자동클릭 ON 후 실제 직업 완료 반복\n"
+    .. "1) '전체 리모트' 탭에서 초록색 리모트 클릭 -> 반복 발사\n"
+    .. "2) 자동화 탭의 잔액 표시로 변화 확인, 없으면 다음 후보 클릭\n"
+    .. "3) 안 되면 ProximityPrompt 자동클릭 ON 후 실제 직업 완료 반복\n"
     .. "4) '차량' 탭에서 모델 클릭 -> 내 앞에 소환 (클라이언트 전용)")
 
-print("[DriveTestHelper] loaded (no-hook mode).")
+print("[DriveTestHelper] v4 loaded.")
 
 end -- main
 
