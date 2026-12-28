@@ -1,11 +1,8 @@
-local TweenService = game:GetService("TweenService")
-local function tweenTo(cframe)
-    local char = LocalPlayer.Character
-    local hrp = char and char:FindFirstChild("HumanoidRootPart")
-    if not hrp then return end
-    local dist = (hrp.Position - cframe.Position).Magnitude
-    local time = dist / CONFIG.TweenSpeed
-    local tw = TweenService:Create(hrp, TweenInfo.new(time, Enum.EasingStyle.Linear), {CFrame = cframe})
-    tw:Play()
-    tw.Completed:Wait()
+-- 전체 Remote 덤프
+for _, v in ipairs(game:GetDescendants()) do
+    if v:IsA("RemoteEvent") or v:IsA("RemoteFunction") 
+       or v:IsA("UnreliableRemoteEvent") then
+        print("[RMT]", v.ClassName, v:GetFullName())
+    end
 end
+print("=== 덤프 완료 ===")
